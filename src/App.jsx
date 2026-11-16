@@ -9,7 +9,14 @@ import ChartView from './components/ChartView'
 import EmptyState from './components/EmptyState'
 import AuthForm from './components/AuthForm'
 import ResetManager from './components/ResetManager'
+import RunTypeChooser from './components/RunTypeChooser'
+import ExpeditionForm from './components/ExpeditionForm'
+import ExpeditionDetail from './components/ExpeditionDetail'
+import ExpeditionSidebar from './components/ExpeditionSidebar'
+import ExpeditionStats from './components/ExpeditionStats'
+import ExpeditionChart from './components/ExpeditionChart'
 import useIsMobile from './hooks/useIsMobile'
+import { localToday } from './expeditions'
 
 const styles = {
   app: { display: 'flex', flexDirection: 'column', height: '100dvh', background: 'var(--bg)', overflow: 'hidden' },
@@ -22,8 +29,9 @@ const styles = {
   spacer: { flex: 1 },
   panel: { flex: 1, overflowY: 'auto', padding: 18, WebkitOverflowScrolling: 'touch' },
   btn: {
-    fontSize: 16, letterSpacing: 2, textTransform: 'uppercase', padding: '5px 16px',
+    fontFamily: 'var(--font)', fontSize: 16, letterSpacing: 2, textTransform: 'uppercase', padding: '5px 16px',
     background: 'transparent', border: '1px solid var(--border2)', color: 'var(--off)', transition: 'all 0.1s',
+    cursor: 'pointer',
   },
   btnPrimary: { borderColor: 'var(--green)', color: 'var(--green)' },
   loading: {
@@ -35,26 +43,30 @@ const styles = {
     flex: 1, fontFamily: 'var(--font)', fontSize: 12, letterSpacing: 1, textTransform: 'uppercase',
     padding: '10px 4px 8px', background: 'transparent', border: 'none', color: 'var(--dim)',
     cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2,
-    transition: 'color 0.1s', borderRight: '1px solid var(--border)',
+    transition: 'color 0.1s',
   },
   mobileNavIcon: { fontSize: 18, lineHeight: 1 },
-}
-
-function localToday() {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
+  toggle: { display: 'flex', border: '1px solid var(--border2)' },
+  toggleBtn: {
+    fontFamily: 'var(--font)', fontSize: 15, letterSpacing: 2, textTransform: 'uppercase',
+    padding: '4px 14px', background: 'transparent', border: 'none', color: 'var(--off)', cursor: 'pointer',
+  },
+  toggleOn: { background: 'var(--green)', color: 'var(--bg)' },
+  mobileToggle: { display: 'flex', borderBottom: '1px solid var(--border)', flexShrink: 0 },
 }
 
 export default function App() {
-  const [session, setSession]     = useState(null)
+  const [session, setSession]       = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
-  const [runs, setRuns]           = useState([])
-  const [resets, setResets]       = useState([])
-  const [loading, setLoading]     = useState(true)
-  const [error, setError]         = useState(null)
+  const [runs, setRuns]             = useState([])
+  const [expeditions, setExpeditions] = useState([])
+  const [resets, setResets]         = useState([])
+  const [loading, setLoading]       = useState(true)
+  const [error, setError]           = useState(null)
   const [selectedId, setSelectedId] = useState(null)
-  const [view, setView]           = useState('list')
-  const isMobile                  = useIsMobile()
+  const [section, setSection]       = useState('runs') // 'runs' | 'expeditions'
+  const [view, setView]             = useState('list')
+  const isMobile                    = useIsMobile()
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -62,7 +74,7 @@ export default function App() {
     })
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, session) => {
       setSession(session)
-      if (!session) { setRuns([]); setResets([]); setSelectedId(null); setView('list') }
+      if (!session) { setRuns([]); setExpeditions([]); setResets([]); setSelectedId(null); setView('list') }
     })
     return () => subscription.unsubscribe()
   }, [])
@@ -72,29 +84,27 @@ export default function App() {
   const fetchData = useCallback(async () => {
     if (!session) return
     setLoading(true); setError(null)
-    const [runsRes, resetsRes] = await Promise.all([
+    const [runsRes, resetsRes, expRes] = await Promise.all([
       supabase.from('runs').select('*').order('date', { ascending: false }).order('created_at', { ascending: false }),
       supabase.from('resets').select('*').order('reset_date', { ascending: true }),
+      supabase.from('expeditions').select('*').order('date', { ascending: false }).order('created_at', { ascending: false }),
     ])
     if (runsRes.error)   setError(runsRes.error.message)
     else setRuns(runsRes.data || [])
     if (!resetsRes.error) setResets(resetsRes.data || [])
+    // If the expeditions table has not been created yet, just show none
+    if (!expRes.error) setExpeditions(expRes.data || [])
     setLoading(false)
   }, [session])
 
   useEffect(() => { fetchData() }, [fetchData])
 
-  // Compute since-last-reset P&L
+  // ── Run stats (unchanged) ──
   const today = localToday()
   const pastResets = resets.filter(r => r.reset_date <= today).sort((a,b) => a.reset_date.localeCompare(b.reset_date))
   const lastReset  = pastResets[pastResets.length - 1] || null
-  const sinceReset = lastReset
-    ? runs.filter(r => r.date >= lastReset.reset_date).reduce((s,r) => s + (r.credits||0), 0)
-    : null
-
-  const sinceResetRuns = lastReset
-    ? runs.filter(r => r.date >= lastReset.reset_date)
-    : null
+  const sinceResetRuns = lastReset ? runs.filter(r => r.date >= lastReset.reset_date) : null
+  const sinceReset = sinceResetRuns ? sinceResetRuns.reduce((s,r) => s + (r.credits||0), 0) : null
 
   const stats = {
     total:       runs.length,
@@ -102,7 +112,6 @@ export default function App() {
     extractions: runs.filter(r => r.outcome === 'Extracted').length,
     deaths:      runs.filter(r => r.outcome === 'Died').length,
     rate:        runs.length > 0 ? Math.round(runs.filter(r=>r.outcome==='Extracted').length / runs.length * 100) : null,
-    // Since reset stats
     sinceReset,
     lastResetDate:           lastReset?.reset_date || null,
     sinceResetTotal:         sinceResetRuns ? sinceResetRuns.length : null,
@@ -113,6 +122,7 @@ export default function App() {
       : sinceResetRuns ? 0 : null,
   }
 
+  // ── Run handlers ──
   const handleNewRun = async (formData) => {
     const payload = { ...formData, runner, user_id: session.user.id }
     const { data, error } = await supabase.from('runs').insert([payload]).select().single()
@@ -133,10 +143,48 @@ export default function App() {
     setView('empty'); setSelectedId(id); setTimeout(() => setView('detail'), 0)
   }
 
-  const handleSelectRun = (id) => { setSelectedId(id); setView('detail') }
-  const handleSignOut   = async () => { await supabase.auth.signOut() }
+  // ── Expedition handlers ──
+  const handleNewExpedition = async (formData) => {
+    const payload = { ...formData, runner, user_id: session.user.id }
+    const { data, error } = await supabase.from('expeditions').insert([payload]).select().single()
+    if (error) { alert('Error saving expedition: ' + error.message); return }
+    setExpeditions(prev => [data, ...prev]); setSelectedId(data.id); setView('detail')
+  }
+
+  const handleEditExpedition = async (id, formData) => {
+    const { error } = await supabase.from('expeditions').update(formData).eq('id', id)
+    if (error) { alert('Error updating expedition: ' + error.message); return }
+    setExpeditions(prev => prev.map(e => e.id === id ? { ...e, ...formData } : e))
+    setView('empty'); setSelectedId(id); setTimeout(() => setView('detail'), 0)
+  }
+
+  const handleDeleteExpedition = async (id) => {
+    if (expeditions.some(e => e.continues_from === id)) {
+      alert('A later expedition continues this one. Delete that one first.'); return
+    }
+    const { error } = await supabase.from('expeditions').delete().eq('id', id)
+    if (error) { alert('Error deleting expedition: ' + error.message); return }
+    setExpeditions(prev => prev.filter(e => e.id !== id)); setSelectedId(null); setView('list')
+  }
+
+  const handleChoose = (type) => {
+    setSelectedId(null)
+    if (type === 'expedition') { setSection('expeditions'); setView('expForm') }
+    else { setSection('runs'); setView('form') }
+  }
+
+  const switchSection = (next) => {
+    if (next === section) return
+    setSection(next); setSelectedId(null)
+    if (view === 'detail' || view === 'form' || view === 'expForm') setView('list')
+  }
+
+  const handleSelect = (id) => { setSelectedId(id); setView('detail') }
+  const handleSignOut = async () => { await supabase.auth.signOut() }
 
   const selectedRun = runs.find(r => r.id === selectedId) || null
+  const selectedExpedition = expeditions.find(e => e.id === selectedId) || null
+  const isExp = section === 'expeditions'
 
   if (authLoading) return <div style={styles.loading}>Initializing...</div>
   if (!session)    return <AuthForm />
@@ -144,34 +192,68 @@ export default function App() {
   const renderPanel = () => {
     if (error) return <div style={{ color: 'var(--neg)', fontSize: 16, marginBottom: 12 }}>Error: {error}</div>
     switch (view) {
-      case 'form':   return <RunForm onSubmit={handleNewRun} onCancel={() => setView('list')} />
-      case 'detail': return selectedRun
-        ? <RunDetail run={selectedRun} onDelete={handleDeleteRun} onEdit={handleEditRun} />
-        : <EmptyState />
-      case 'chart':  return <ChartView runs={runs} resets={resets} onBack={() => setView('list')} />
-      case 'resets': return <ResetManager resets={resets} onResetsChange={setResets} userId={session.user.id} />
-      default:       return <EmptyState />
+      case 'chooser':
+        return <RunTypeChooser onChoose={handleChoose} onCancel={() => setView('list')} />
+      case 'form':
+        return <RunForm onSubmit={handleNewRun} onCancel={() => setView('list')} />
+      case 'expForm':
+        return <ExpeditionForm expeditions={expeditions} onSubmit={handleNewExpedition} onCancel={() => setView('list')} />
+      case 'detail':
+        if (isExp) {
+          return selectedExpedition
+            ? <ExpeditionDetail expedition={selectedExpedition} expeditions={expeditions}
+                onDelete={handleDeleteExpedition} onEdit={handleEditExpedition} />
+            : <EmptyState />
+        }
+        return selectedRun
+          ? <RunDetail run={selectedRun} onDelete={handleDeleteRun} onEdit={handleEditRun} />
+          : <EmptyState />
+      case 'chart':
+        return isExp
+          ? <ExpeditionChart expeditions={expeditions} resets={resets} onBack={() => setView('list')} />
+          : <ChartView runs={runs} resets={resets} onBack={() => setView('list')} />
+      case 'resets':
+        return <ResetManager resets={resets} onResetsChange={setResets} userId={session.user.id} />
+      default:
+        return <EmptyState />
     }
   }
 
-  // ── MOBILE ──────────────────────────────────────────────────────
+  const statsBlock = isExp
+    ? <ExpeditionStats expeditions={expeditions} resets={resets} isMobile={isMobile} />
+    : <StatsBar stats={stats} isMobile={isMobile} />
+
+  const sidebar = isExp
+    ? <ExpeditionSidebar expeditions={expeditions} selectedId={selectedId} onSelect={handleSelect} loading={loading} isMobile={isMobile} />
+    : <Sidebar runs={runs} selectedId={selectedId} onSelect={handleSelect} loading={loading} isMobile={isMobile} />
+
+  const headerCount = isExp ? expeditions.length : runs.length
+
+  // ── MOBILE ──
   if (isMobile) {
     const navItems = [
-      { id: 'list',   icon: '≡', label: 'Runs'   },
-      { id: 'form',   icon: '+', label: 'New'    },
-      { id: 'chart',  icon: '◈', label: 'Chart'  },
-      { id: 'resets', icon: '⟳', label: 'Resets' },
+      { id: 'list',    icon: '≡', label: isExp ? 'Expeds' : 'Runs' },
+      { id: 'chooser', icon: '+', label: 'New' },
+      { id: 'chart',   icon: '◈', label: 'Chart' },
+      { id: 'resets',  icon: '⟳', label: 'Resets' },
     ]
+    const navActive = id => view === id || (id === 'chooser' && (view === 'form' || view === 'expForm'))
     return (
       <div style={styles.app}>
-        <Header runner={runner} runCount={runs.length} onSignOut={handleSignOut} isMobile />
-        <StatsBar stats={stats} isMobile />
+        <Header runner={runner} runCount={headerCount} onSignOut={handleSignOut} isMobile />
+        {statsBlock}
+        <div style={styles.mobileToggle}>
+          {[['runs', 'Runs'], ['expeditions', 'Expeditions']].map(([id, label]) => (
+            <button key={id} onClick={() => switchSection(id)} style={{
+              ...styles.toggleBtn, flex: 1, padding: '8px 0',
+              ...(section === id ? styles.toggleOn : {}),
+            }}>{label}</button>
+          ))}
+        </div>
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
-          {view === 'list' ? (
-            <Sidebar runs={runs} selectedId={selectedId} onSelect={handleSelectRun} loading={loading} isMobile />
-          ) : (
+          {view === 'list' ? sidebar : (
             <div style={{ padding: 16 }}>
-              {view !== 'form' && view !== 'resets' && (
+              {!['chooser', 'form', 'expForm', 'resets'].includes(view) && (
                 <button style={{ ...styles.btn, marginBottom: 14, fontSize: 14 }} onClick={() => setView('list')}>← Back</button>
               )}
               {renderPanel()}
@@ -182,11 +264,11 @@ export default function App() {
           {navItems.map((item, i) => (
             <button key={item.id} style={{
               ...styles.mobileNavBtn,
-              borderRight: i < navItems.length-1 ? '1px solid var(--border)' : 'none',
-              color: view === item.id ? 'var(--green)' : 'var(--dim)',
-              borderTop: view === item.id ? '2px solid var(--green)' : '2px solid transparent',
+              borderRight: i < navItems.length - 1 ? '1px solid var(--border)' : 'none',
+              color: navActive(item.id) ? 'var(--green)' : 'var(--dim)',
+              borderTop: navActive(item.id) ? '2px solid var(--green)' : '2px solid transparent',
             }}
-              onClick={() => { setView(item.id); if (!['detail'].includes(item.id)) setSelectedId(null) }}
+              onClick={() => { setView(item.id); setSelectedId(null) }}
             >
               <span style={styles.mobileNavIcon}>{item.icon}</span>
               <span>{item.label}</span>
@@ -197,20 +279,26 @@ export default function App() {
     )
   }
 
-  // ── DESKTOP ─────────────────────────────────────────────────────
+  // ── DESKTOP ──
   return (
     <div style={styles.app}>
-      <Header runner={runner} runCount={runs.length} onSignOut={handleSignOut} />
-      <StatsBar stats={stats} />
+      <Header runner={runner} runCount={headerCount} onSignOut={handleSignOut} />
+      {statsBlock}
       <div style={styles.body}>
-        <Sidebar runs={runs} selectedId={selectedId} onSelect={handleSelectRun} loading={loading} />
+        {sidebar}
         <div style={styles.content}>
           <div style={styles.toolbar}>
             <button style={{ ...styles.btn, ...styles.btnPrimary }}
-              onClick={() => { setView('form'); setSelectedId(null) }}
+              onClick={() => { setView('chooser'); setSelectedId(null) }}
               onMouseEnter={e => { e.target.style.background='var(--green)'; e.target.style.color='var(--bg)' }}
               onMouseLeave={e => { e.target.style.background='transparent'; e.target.style.color='var(--green)' }}
             >+ New Run</button>
+            <div style={styles.toggle}>
+              {[['runs', 'Runs'], ['expeditions', 'Expeditions']].map(([id, label]) => (
+                <button key={id} onClick={() => switchSection(id)}
+                  style={{ ...styles.toggleBtn, ...(section === id ? styles.toggleOn : {}) }}>{label}</button>
+              ))}
+            </div>
             <div style={styles.spacer} />
             <button style={{ ...styles.btn, ...(view==='resets' ? styles.btnPrimary : {}) }}
               onClick={() => setView('resets')}
