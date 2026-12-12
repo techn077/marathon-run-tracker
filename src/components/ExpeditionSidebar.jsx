@@ -1,6 +1,5 @@
-import { useMemo } from 'react'
 import ExpeditionBadge from './ExpeditionBadge'
-import { expById, expeditionTotal, fmtScore, seriesPath } from '../expeditions'
+import { fmtScore, runRange, shellsUsed, mapsPlayed } from '../expeditions'
 
 const s = {
   sidebar: {
@@ -21,10 +20,9 @@ const s = {
   small: { fontSize: 13, color: 'var(--dim)' },
 }
 
-const scoreColor = o => o === 'Cashed out' ? 'var(--pos)' : o === 'Killed' ? 'var(--neg)' : 'var(--warn)'
+const scoreColor = o => o === 'Cashed out' ? 'var(--pos)' : 'var(--neg)'
 
 export default function ExpeditionSidebar({ expeditions, selectedId, onSelect, loading, isMobile }) {
-  const byId = useMemo(() => expById(expeditions), [expeditions])
   const style = isMobile
     ? { ...s.sidebar, borderRight: 'none', height: '100%' }
     : { ...s.sidebar, width: 210, minWidth: 210, height: '100%' }
@@ -42,7 +40,6 @@ export default function ExpeditionSidebar({ expeditions, selectedId, onSelect, l
         {!loading && expeditions.length === 0 && <div style={s.msg}>No expeditions logged</div>}
         {!loading && expeditions.map(e => {
           const active = e.id === selectedId
-          const { done, stopped } = seriesPath(e)
           return (
             <div
               key={e.id}
@@ -57,16 +54,16 @@ export default function ExpeditionSidebar({ expeditions, selectedId, onSelect, l
               <div style={s.top}>
                 <span style={{ fontSize: isMobile ? 18 : 16, color: 'var(--white)' }}>{e.date}</span>
                 <span style={{ fontSize: isMobile ? 18 : 16, color: scoreColor(e.outcome) }}>
-                  {fmtScore(expeditionTotal(e, byId))}
+                  {fmtScore(e.score)}
                 </span>
               </div>
               <div style={s.meta}>
                 <ExpeditionBadge outcome={e.outcome} />
-                <span style={s.small}>{e.shell}</span>
+                <span style={s.small}>{runRange(e)} · {shellsUsed(e).join(', ')}</span>
               </div>
               {isMobile && (
                 <div style={{ ...s.small, marginTop: 4 }}>
-                  {done.join(' → ')}{stopped ? ' → ✕ rest not completed' : ''}
+                  {mapsPlayed(e).join(' · ')}
                 </div>
               )}
             </div>

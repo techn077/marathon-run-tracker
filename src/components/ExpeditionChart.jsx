@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react'
 import { MAPS, SHELLS, TEAM_SIZES } from '../constants'
-import { EXP_OUTCOMES, CRITICAL_INCIDENTS, expById, expeditionTotal, fmtScore } from '../expeditions'
+import { EXP_OUTCOMES, CRITICAL_INCIDENTS, expeditionHas, fmtScore, runRange } from '../expeditions'
 
 const s = {
   head: { display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 },
@@ -28,8 +28,8 @@ const s = {
   td: { padding: '4px 8px', borderBottom: '1px solid #111', color: 'var(--off)' },
 }
 
-const colorOf = o => o === 'Cashed out' ? '#c8ff00' : o === 'Killed' ? '#ff4f3b' : '#ffe566'
-const textColor = o => o === 'Cashed out' ? 'var(--pos)' : o === 'Killed' ? 'var(--neg)' : 'var(--warn)'
+const colorOf = o => o === 'Cashed out' ? '#c8ff00' : '#ff4f3b'
+const textColor = o => o === 'Cashed out' ? 'var(--pos)' : 'var(--neg)'
 
 const EMPTY = { shell: '', map: '', incident: '', outcome: '', team: '', from: '', to: '' }
 
@@ -38,30 +38,27 @@ export default function ExpeditionChart({ expeditions, resets, onBack }) {
   const [hover, setHover] = useState(null)
   const set = k => e => setF(p => ({ ...p, [k]: e.target.value }))
 
-  const byId = useMemo(() => expById(expeditions), [expeditions])
-
   // oldest first
   const filtered = useMemo(() => {
     return [...expeditions]
       .filter(e =>
-        (!f.shell || e.shell === f.shell) &&
-        (!f.map || [e.map_1, e.map_2, e.map_3].includes(f.map)) &&
-        (!f.incident || e.critical_incident === f.incident) &&
+        (!f.shell || expeditionHas(e, 'shell', f.shell)) &&
+        (!f.map || expeditionHas(e, 'map', f.map)) &&
+        (!f.incident || expeditionHas(e, 'critical_incident', f.incident)) &&
         (!f.outcome || e.outcome === f.outcome) &&
-        (!f.team || e.team_size === f.team) &&
+        (!f.team || expeditionHas(e, 'team_size', f.team)) &&
         (!f.from || e.date >= f.from) &&
         (!f.to || e.date <= f.to))
       .sort((a, b) => a.date.localeCompare(b.date) || (a.created_at || '').localeCompare(b.created_at || ''))
   }, [expeditions, f])
 
-  const rows = filtered.map(e => ({ e, total: expeditionTotal(e, byId) }))
-  const cashed = rows.filter(r => r.e.outcome === 'Cashed out')
-  const sum = {
+  const rows = filtered.map(e => ({ e, total: e.score || 0 }))
+    const sum = {
     count: rows.length,
-    cashed: cashed.length,
+    cashed: rows.filter(r => r.e.outcome === 'Cashed out').length,
     killed: rows.filter(r => r.e.outcome === 'Killed').length,
-    best: cashed.length ? Math.max(...cashed.map(r => r.total)) : 0,
-    banked: cashed.reduce((a, r) => a + r.total, 0),
+    best: rows.length ? Math.max(...rows.map(r => r.total)) : 0,
+    banked: rows.reduce((a, r) => a + r.total, 0),
   }
 
   // chart geometry
@@ -100,7 +97,7 @@ export default function ExpeditionChart({ expeditions, resets, onBack }) {
   return (
     <div>
       <div style={s.head}>
-        <div style={s.title}>Expedition Scores</div>
+        <div style={s.title}>Expedition Payouts</div>
         {hasFilters && <button style={s.btn} onClick={() => setF(EMPTY)}>Clear</button>}
         <button style={s.btn} onClick={onBack}>← Back</button>
       </div>
@@ -126,8 +123,8 @@ export default function ExpeditionChart({ expeditions, resets, onBack }) {
           ['Expeditions', sum.count, 'var(--white)'],
           ['Cashed out', sum.cashed, 'var(--pos)'],
           ['Killed', sum.killed, 'var(--neg)'],
-          ['Best total', fmtScore(sum.best), 'var(--warn)'],
-          ['Banked', fmtScore(sum.banked), 'var(--pos)'],
+          ['Best payout', fmtScore(sum.best), 'var(--warn)'],
+          ['Total payout', fmtScore(sum.banked), 'var(--pos)'],
         ].map(([l, v, c]) => (
           <div key={l} style={s.stat}>
             <div style={s.statLabel}>{l}</div>
@@ -149,7 +146,7 @@ export default function ExpeditionChart({ expeditions, resets, onBack }) {
             ))}
             {rows.map((r, i) => {
               const cx = padL + slot * i + slot / 2
-              const h = r.e.outcome === 'Killed' ? 3 : Math.max(2, innerH - (y(r.total) - padT))
+              const h = Math.max(2, innerH - (y(r.total) - padT))
               return (
                 <g key={r.e.id} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
                   <rect x={cx - barW / 2} y={padT + innerH - h} width={barW} height={h}
@@ -177,7 +174,7 @@ export default function ExpeditionChart({ expeditions, resets, onBack }) {
               return (
                 <g pointerEvents="none">
                   <rect x={tx - 68} y={padT} width={136} height={44} fill="#0a0a0a" stroke="#333" />
-                  <text x={tx} y={padT + 17} textAnchor="middle" fontSize="14" fill="#fff">{r.e.date} · {r.e.shell}</text>
+                  <text x={tx} y={padT + 17} textAnchor="middle" fontSize="14" fill="#fff">{r.e.date} · {runRange(r.e)}</text>
                   <text x={tx} y={padT + 35} textAnchor="middle" fontSize="16" fill={colorOf(r.e.outcome)}>
                     {fmtScore(r.total)} · {r.e.outcome}
                   </text>
@@ -187,7 +184,7 @@ export default function ExpeditionChart({ expeditions, resets, onBack }) {
           </svg>
         )}
         <div style={{ display: 'flex', gap: 14, fontSize: 13, color: 'var(--dim)', marginTop: 6, flexWrap: 'wrap' }}>
-          {['Cashed out', 'Continued', 'Killed'].map(o => (
+          {['Cashed out', 'Killed'].map(o => (
             <span key={o}><span style={{ color: colorOf(o) }}>■</span> {o}</span>
           ))}
           <span style={{ color: '#ffe566' }}>┆ reset</span>
@@ -198,15 +195,14 @@ export default function ExpeditionChart({ expeditions, resets, onBack }) {
         <div style={s.box}>
           <table style={s.table}>
             <thead>
-              <tr>{['Date', 'Shell', 'Outcome', 'Score', 'Total'].map(h => <th key={h} style={s.th}>{h}</th>)}</tr>
+              <tr>{['Date', 'Runs', 'Outcome', 'Payout'].map(h => <th key={h} style={s.th}>{h}</th>)}</tr>
             </thead>
             <tbody>
               {[...rows].reverse().map(r => (
                 <tr key={r.e.id}>
                   <td style={s.td}>{r.e.date}</td>
-                  <td style={s.td}>{r.e.shell}</td>
+                  <td style={s.td}>{runRange(r.e)}</td>
                   <td style={{ ...s.td, color: textColor(r.e.outcome) }}>{r.e.outcome}</td>
-                  <td style={s.td}>{r.e.outcome === 'Killed' ? '0' : fmtScore(r.e.score)}</td>
                   <td style={{ ...s.td, color: textColor(r.e.outcome) }}>{fmtScore(r.total)}</td>
                 </tr>
               ))}

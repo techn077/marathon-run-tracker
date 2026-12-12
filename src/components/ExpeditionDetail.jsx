@@ -1,8 +1,8 @@
-import { useState, useMemo } from 'react'
+import { useState } from 'react'
 import ExpeditionBadge from './ExpeditionBadge'
 import ExpeditionForm from './ExpeditionForm'
 import ShellImage from './ShellImage'
-import { NOT_COMPLETED as NC, expById, expeditionTotal, chainOf, fmtScore } from '../expeditions'
+import { runsOf, startRunOf, runRange, fmtScore } from '../expeditions'
 
 const s = {
   card: {
@@ -57,35 +57,25 @@ const s = {
 }
 
 const teamLabel = ts => ({ '3': '3 — Trio', '2': '2 — Duo', '1': '1 — Solo' }[ts] || ts || '—')
-const outcomeColor = o => o === 'Cashed out' ? 'var(--pos)' : o === 'Killed' ? 'var(--neg)' : 'var(--warn)'
+const outcomeColor = o => o === 'Cashed out' ? 'var(--pos)' : 'var(--neg)'
 
-export default function ExpeditionDetail({ expedition: e, expeditions, onDelete, onEdit }) {
+export default function ExpeditionDetail({ expedition: e, onDelete, onEdit }) {
   const [confirming, setConfirming] = useState(false)
   const [editing, setEditing] = useState(false)
 
-  const byId = useMemo(() => expById(expeditions), [expeditions])
-  const hasChild = expeditions.some(x => x.continues_from === e.id)
-  const parent = e.continues_from ? byId.get(e.continues_from) : null
-  const chain = useMemo(() => chainOf(e, expeditions), [e, expeditions])
-  const total = expeditionTotal(e, byId)
-  const carry = parent && e.outcome !== 'Killed' ? expeditionTotal(parent, byId) : 0
+  const runs = runsOf(e)
+  const start = startRunOf(e)
 
   if (editing) {
     return (
       <ExpeditionForm
         initialValues={e}
-        expeditions={expeditions}
-        hasChild={hasChild}
         isEditing
         onSubmit={data => { onEdit(e.id, data); setEditing(false) }}
         onCancel={() => setEditing(false)}
       />
     )
   }
-
-  const series = [
-    ['Map 1', e.map_1], ['Map 2', e.map_2], ['Map 3', e.map_3], ['Critical incident', e.critical_incident],
-  ]
 
   return (
     <div>
@@ -95,75 +85,49 @@ export default function ExpeditionDetail({ expedition: e, expeditions, onDelete,
           <div style={s.meta}>
             <ExpeditionBadge outcome={e.outcome} />
             <span style={s.metaItem}>{e.date}</span>
+            <span style={s.metaItem}>{runRange(e)}</span>
             {e.runner && <span style={s.metaItem}>// {e.runner}</span>}
           </div>
         </div>
         <div>
-          <div style={{ ...s.score, color: outcomeColor(e.outcome) }}>{fmtScore(total)}</div>
-          <div style={s.scoreSub}>Total score</div>
+          <div style={{ ...s.score, color: outcomeColor(e.outcome) }}>{fmtScore(e.score)}</div>
+          <div style={s.scoreSub}>Payout</div>
         </div>
       </div>
 
-      <div style={s.kvRow}>
-        <div style={s.kv}>
-          <div style={s.kvLabel}>Runner Shell</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <ShellImage shell={e.shell} size={100} />
-            <div style={s.kvVal}>{e.shell || '—'}</div>
-          </div>
-        </div>
-        <div style={s.kv}>
-          <div style={s.kvLabel}>Team Size</div>
-          <div style={{ ...s.kvVal, marginTop: 4 }}>{teamLabel(e.team_size)}</div>
-        </div>
-      </div>
-
-      <div style={s.block}>
-        <div style={s.blockLabel}>Series</div>
-        {series.map(([key, val]) => (
-          <div key={key} style={s.seriesRow}>
-            <span style={s.seriesKey}>{key}</span>
-            <span style={{ color: val === NC ? 'var(--dim)' : 'var(--white)' }}>{val}</span>
-          </div>
-        ))}
-      </div>
-
-      <div style={s.block}>
-        <div style={s.blockLabel}>Score</div>
-        <div style={{ ...s.seriesRow }}><span style={s.seriesKey}>Carried in</span><span>{fmtScore(carry)}</span></div>
-        <div style={{ ...s.seriesRow }}>
-          <span style={s.seriesKey}>This expedition</span>
-          <span>{e.outcome === 'Killed' ? '0' : fmtScore(e.score)}</span>
-        </div>
-        <div style={{ ...s.seriesRow, borderBottom: 'none', color: outcomeColor(e.outcome) }}>
-          <span style={s.seriesKey}>Total recorded</span>
-          <span style={{ fontSize: 24 }}>{fmtScore(total)}</span>
-        </div>
-        {e.outcome === 'Killed' && (
-          <div style={s.lockedMsg}>Killed wipes the whole chain, including any score carried in.</div>
-        )}
-      </div>
-
-      {chain.length > 1 && (
-        <div style={s.block}>
-          <div style={s.blockLabel}>Chain</div>
-          {chain.map((c, i) => (
-            <div key={c.id} style={{
-              ...s.chainRow,
-              background: c.id === e.id ? 'var(--surface2)' : 'transparent',
-              borderLeft: c.id === e.id ? '2px solid var(--green)' : '2px solid transparent',
-            }}>
-              <span style={{ color: 'var(--dim)' }}>{i + 1}</span>
-              <span>{c.date}</span>
-              <span style={{ color: 'var(--off)' }}>{c.shell}</span>
-              <ExpeditionBadge outcome={c.outcome} />
-              <span style={{ marginLeft: 'auto', color: outcomeColor(c.outcome) }}>
-                {c.outcome === 'Killed' ? '0' : '+' + fmtScore(c.score)}
-              </span>
-            </div>
-          ))}
+      {start > 1 && (
+        <div style={{ ...s.lockedMsg, marginBottom: 10 }}>
+          Joined in progress. Moved to run {start}.
         </div>
       )}
+
+      <div style={s.block}>
+        <div style={s.blockLabel}>Runs</div>
+        {runs.map((r, i) => (
+          <div key={i} style={{ ...s.chainRow, alignItems: 'center' }}>
+            <span style={{ color: 'var(--green)', minWidth: 56 }}>Run {start + i}</span>
+            <ShellImage shell={r.shell} size={40} />
+            <span style={{ color: 'var(--white)' }}>{r.map}</span>
+            <span style={{ color: 'var(--off)' }}>{r.shell}</span>
+            <span style={{ color: 'var(--dim)' }}>{teamLabel(r.team_size)}</span>
+            {r.critical_incident && (
+              <span style={{ marginLeft: 'auto', color: 'var(--warn)' }}>⚠ {r.critical_incident}</span>
+            )}
+          </div>
+        ))}
+        {runs.length === 0 && <div style={s.lockedMsg}>No runs recorded.</div>}
+      </div>
+
+      <div style={s.block}>
+        <div style={s.blockLabel}>Payout</div>
+        <div style={{ ...s.seriesRow, borderBottom: 'none', color: outcomeColor(e.outcome) }}>
+          <span style={s.seriesKey}>{e.outcome === 'Killed' ? 'Paid out on death' : 'Cashed out'}</span>
+          <span style={{ fontSize: 24 }}>{fmtScore(e.score)}</span>
+        </div>
+        {e.outcome === 'Killed' && (
+          <div style={s.lockedMsg}>Points banked up to the run you died in are still paid out.</div>
+        )}
+      </div>
 
       <div style={s.actionsRow}>
         <button style={s.editBtn} onClick={() => setEditing(true)}
@@ -174,11 +138,7 @@ export default function ExpeditionDetail({ expedition: e, expeditions, onDelete,
 
       <div style={s.deleteSection}>
         <div style={s.deleteLabel}>Danger Zone</div>
-        {hasChild ? (
-          <div style={s.lockedMsg}>
-            A later expedition continues this one. Delete the later expedition first.
-          </div>
-        ) : !confirming ? (
+        {!confirming ? (
           <button style={s.delBtn} onClick={() => setConfirming(true)}
             onMouseEnter={ev => { ev.target.style.background = '#1f0a08' }}
             onMouseLeave={ev => { ev.target.style.background = 'transparent' }}

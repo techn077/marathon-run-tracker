@@ -33,7 +33,7 @@ export default function RunTypeChooser({ onChoose, onCancel }) {
         </button>
         <button style={s.card} onClick={() => onChoose('expedition')} onMouseEnter={hover} onMouseLeave={leave}>
           <div style={s.cardTitle}>Expedition</div>
-          <div style={s.cardText}>Three-map series with a critical incident. Tracked by run score.</div>
+          <div style={s.cardText}>A series of runs. Map and shell per run, tracked by payout.</div>
         </button>
       </div>
       <button style={s.cancel} onClick={onCancel}>Cancel</button>

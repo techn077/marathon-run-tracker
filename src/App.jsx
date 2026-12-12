@@ -159,9 +159,6 @@ export default function App() {
   }
 
   const handleDeleteExpedition = async (id) => {
-    if (expeditions.some(e => e.continues_from === id)) {
-      alert('A later expedition continues this one. Delete that one first.'); return
-    }
     const { error } = await supabase.from('expeditions').delete().eq('id', id)
     if (error) { alert('Error deleting expedition: ' + error.message); return }
     setExpeditions(prev => prev.filter(e => e.id !== id)); setSelectedId(null); setView('list')
@@ -197,11 +194,11 @@ export default function App() {
       case 'form':
         return <RunForm onSubmit={handleNewRun} onCancel={() => setView('list')} />
       case 'expForm':
-        return <ExpeditionForm expeditions={expeditions} onSubmit={handleNewExpedition} onCancel={() => setView('list')} />
+        return <ExpeditionForm onSubmit={handleNewExpedition} onCancel={() => setView('list')} />
       case 'detail':
         if (isExp) {
           return selectedExpedition
-            ? <ExpeditionDetail expedition={selectedExpedition} expeditions={expeditions}
+            ? <ExpeditionDetail expedition={selectedExpedition}
                 onDelete={handleDeleteExpedition} onEdit={handleEditExpedition} />
             : <EmptyState />
         }
