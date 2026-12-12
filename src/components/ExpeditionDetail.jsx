@@ -2,6 +2,7 @@ import { useState } from 'react'
 import ExpeditionBadge from './ExpeditionBadge'
 import ExpeditionForm from './ExpeditionForm'
 import ShellImage from './ShellImage'
+import useIsMobile from '../hooks/useIsMobile'
 import { runsOf, startRunOf, runRange, fmtScore } from '../expeditions'
 
 const s = {
@@ -62,6 +63,7 @@ const outcomeColor = o => o === 'Cashed out' ? 'var(--pos)' : 'var(--neg)'
 export default function ExpeditionDetail({ expedition: e, onDelete, onEdit }) {
   const [confirming, setConfirming] = useState(false)
   const [editing, setEditing] = useState(false)
+  const isMobile = useIsMobile()
 
   const runs = runsOf(e)
   const start = startRunOf(e)
@@ -103,18 +105,28 @@ export default function ExpeditionDetail({ expedition: e, onDelete, onEdit }) {
 
       <div style={s.block}>
         <div style={s.blockLabel}>Runs</div>
-        {runs.map((r, i) => (
-          <div key={i} style={{ ...s.chainRow, alignItems: 'center' }}>
-            <span style={{ color: 'var(--green)', minWidth: 56 }}>Run {start + i}</span>
-            <ShellImage shell={r.shell} size={40} />
-            <span style={{ color: 'var(--white)' }}>{r.map}</span>
-            <span style={{ color: 'var(--off)' }}>{r.shell}</span>
-            <span style={{ color: 'var(--dim)' }}>{teamLabel(r.team_size)}</span>
-            {r.critical_incident && (
-              <span style={{ marginLeft: 'auto', color: 'var(--warn)' }}>⚠ {r.critical_incident}</span>
-            )}
-          </div>
-        ))}
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: isMobile ? 'repeat(auto-fill, minmax(150px, 1fr))' : 'repeat(auto-fill, minmax(230px, 1fr))',
+          gap: 12,
+        }}>
+          {runs.map((r, i) => (
+            <div key={i} style={{ border: '1px solid var(--border)', padding: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                <span style={{ color: 'var(--green)', fontSize: 20, letterSpacing: 3, textTransform: 'uppercase' }}>Run {start + i}</span>
+                {r.critical_incident && <span style={{ color: 'var(--warn)', fontSize: 14 }}>⚠ {r.critical_incident}</span>}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'center' }}>
+                <ShellImage shell={r.shell} size={isMobile ? 130 : 210} />
+              </div>
+              <div>
+                <div style={{ fontSize: 22, color: 'var(--white)' }}>{r.shell}</div>
+                <div style={{ fontSize: 16, color: 'var(--off)' }}>{r.map}</div>
+                <div style={{ fontSize: 14, color: 'var(--dim)' }}>{teamLabel(r.team_size)}</div>
+              </div>
+            </div>
+          ))}
+        </div>
         {runs.length === 0 && <div style={s.lockedMsg}>No runs recorded.</div>}
       </div>
 
