@@ -1,21 +1,33 @@
 import { useState } from 'react'
+import { supabase } from '../supabase'
 
 // Tries each extension in order until one loads.
-// Supported: webp, png, jpg, jpeg
-// Files should live in /public/shells/<shellname>.<ext>
-// e.g. /public/shells/destroyer.png or /public/shells/destroyer.webp
+// Looks first in the Supabase Storage bucket "shells" (drop files in via the
+// Supabase dashboard, no deploy needed), then in the site's /public/shells/ folder.
+// File names: <shellname>.<ext> in lowercase, e.g. bishop.png
 
 const EXTENSIONS = ['webp', 'png', 'jpg', 'jpeg']
 
-export default function ShellImage({ shell, size = 100 }) {
-  const [extIndex, setExtIndex] = useState(0)
+// Remembers which extension worked (or that none did) per shell, so every
+// copy of the same shell on screen starts from the right place.
+const resolved = {}
 
-  if (!shell) return null
+function sourcesFor(shell) {
+  const name = shell.toLowerCase().replace(/ /g, '_')
+  const remote = EXTENSIONS.map(ext => {
+    const { data } = supabase.storage.from('shells').getPublicUrl(`${name}.${ext}`)
+    return data.publicUrl
+  })
+  const local = EXTENSIONS.map(ext => `/shells/${name}.${ext}`)
+  return [...remote, ...local]
+}
 
-  const base = `/shells/${shell.toLowerCase().replace(' ', '_')}`
-  const allExhausted = extIndex >= EXTENSIONS.length
+function Inner({ shell, size }) {
+  const [extIndex, setExtIndex] = useState(() => resolved[shell] ?? 0)
 
-  if (allExhausted) {
+  const sources = sourcesFor(shell)
+
+  if (extIndex >= sources.length) {
     return (
       <div style={{
         width: size, height: size, flexShrink: 0,
@@ -32,12 +44,14 @@ export default function ShellImage({ shell, size = 100 }) {
         }}>
           {shell[0].toUpperCase()}
         </div>
-        <div style={{
-          fontSize: 9, letterSpacing: 1, textTransform: 'uppercase',
-          color: 'var(--dim)', fontFamily: 'var(--font)',
-        }}>
-          No Image
-        </div>
+        {size >= 60 && (
+          <div style={{
+            fontSize: 9, letterSpacing: 1, textTransform: 'uppercase',
+            color: 'var(--dim)', fontFamily: 'var(--font)',
+          }}>
+            No Image
+          </div>
+        )}
       </div>
     )
   }
@@ -45,11 +59,16 @@ export default function ShellImage({ shell, size = 100 }) {
   return (
     <img
       key={extIndex}
-      src={`${base}.${EXTENSIONS[extIndex]}`}
+      src={sources[extIndex]}
       alt={shell}
       width={size}
       height={size}
-      onError={() => setExtIndex(i => i + 1)}
+      onLoad={() => { resolved[shell] = extIndex }}
+      onError={() => {
+        const next = extIndex + 1
+        if (next >= sources.length) resolved[shell] = next
+        setExtIndex(next)
+      }}
       style={{
         width: size, height: size, flexShrink: 0,
         objectFit: 'cover',
@@ -58,4 +77,11 @@ export default function ShellImage({ shell, size = 100 }) {
       }}
     />
   )
+}
+
+// key={shell} gives each shell a fresh component, so a previous shell's
+// "tried every extension" state can never carry over to a different shell.
+export default function ShellImage({ shell, size = 100 }) {
+  if (!shell) return null
+  return <Inner key={shell} shell={shell} size={size} />
 }
