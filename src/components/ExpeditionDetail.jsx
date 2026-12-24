@@ -2,6 +2,7 @@ import { useState, Fragment } from 'react'
 import ExpeditionBadge from './ExpeditionBadge'
 import ExpeditionForm from './ExpeditionForm'
 import ShellImage from './ShellImage'
+import IncidentImage from './IncidentImage'
 import useIsMobile from '../hooks/useIsMobile'
 import { IN_PROGRESS, runsOf, startRunOf, runNumbers, runRange, fmtScore } from '../expeditions'
 
@@ -121,7 +122,6 @@ export default function ExpeditionDetail({ expedition: e, onDelete, onEdit }) {
             <div style={{ border: '1px solid var(--border)', padding: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
                 <span style={{ color: 'var(--green)', fontSize: 20, letterSpacing: 3, textTransform: 'uppercase' }}>Run {nums[i]}</span>
-                {r.critical_incident && <span style={{ color: 'var(--warn)', fontSize: 14 }}>⚠ {r.critical_incident}</span>}
               </div>
               <div style={{ display: 'flex', justifyContent: 'center' }}>
                 <ShellImage shell={r.shell} size={isMobile ? 130 : 210} />
@@ -131,6 +131,15 @@ export default function ExpeditionDetail({ expedition: e, onDelete, onEdit }) {
                 <div style={{ fontSize: 16, color: 'var(--off)' }}>{r.map}</div>
                 <div style={{ fontSize: 14, color: 'var(--dim)' }}>{teamLabel(r.team_size)}</div>
               </div>
+              {r.critical_incident && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, borderTop: '1px solid var(--border)', paddingTop: 8 }}>
+                  <IncidentImage incident={r.critical_incident} size={isMobile ? 48 : 64} />
+                  <div>
+                    <div style={{ fontSize: 12, letterSpacing: 2, textTransform: 'uppercase', color: 'var(--dim)' }}>Critical incident</div>
+                    <div style={{ fontSize: 18, color: 'var(--warn)' }}>{r.critical_incident}</div>
+                  </div>
+                </div>
+              )}
             </div>
             </Fragment>
           ))}
