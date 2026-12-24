@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useState, Fragment } from 'react'
 import ExpeditionBadge from './ExpeditionBadge'
 import ExpeditionForm from './ExpeditionForm'
 import ShellImage from './ShellImage'
 import useIsMobile from '../hooks/useIsMobile'
-import { runsOf, startRunOf, runRange, fmtScore } from '../expeditions'
+import { IN_PROGRESS, runsOf, startRunOf, runNumbers, runRange, fmtScore } from '../expeditions'
 
 const s = {
   card: {
@@ -58,7 +58,7 @@ const s = {
 }
 
 const teamLabel = ts => ({ '3': '3 — Trio', '2': '2 — Duo', '1': '1 — Solo' }[ts] || ts || '—')
-const outcomeColor = o => o === 'Cashed out' ? 'var(--pos)' : 'var(--neg)'
+const outcomeColor = o => o === 'Cashed out' ? 'var(--pos)' : o === 'Killed' ? 'var(--neg)' : 'var(--warn)'
 
 export default function ExpeditionDetail({ expedition: e, onDelete, onEdit }) {
   const [confirming, setConfirming] = useState(false)
@@ -67,6 +67,7 @@ export default function ExpeditionDetail({ expedition: e, onDelete, onEdit }) {
 
   const runs = runsOf(e)
   const start = startRunOf(e)
+  const nums = runNumbers(e)
 
   if (editing) {
     return (
@@ -93,7 +94,7 @@ export default function ExpeditionDetail({ expedition: e, onDelete, onEdit }) {
         </div>
         <div>
           <div style={{ ...s.score, color: outcomeColor(e.outcome) }}>{fmtScore(e.score)}</div>
-          <div style={s.scoreSub}>Payout</div>
+          <div style={s.scoreSub}>{e.outcome === IN_PROGRESS ? 'Score so far' : 'Payout'}</div>
         </div>
       </div>
 
@@ -111,9 +112,15 @@ export default function ExpeditionDetail({ expedition: e, onDelete, onEdit }) {
           gap: 12,
         }}>
           {runs.map((r, i) => (
-            <div key={i} style={{ border: '1px solid var(--border)', padding: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <Fragment key={i}>
+            {i > 0 && nums[i] !== nums[i - 1] + 1 && (
+              <div style={{ gridColumn: '1 / -1', color: 'var(--warn)', fontSize: 16, letterSpacing: 1, padding: '2px 0' }}>
+                ⇢ Joined a team: moved from run {nums[i - 1]} to run {nums[i]}
+              </div>
+            )}
+            <div style={{ border: '1px solid var(--border)', padding: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                <span style={{ color: 'var(--green)', fontSize: 20, letterSpacing: 3, textTransform: 'uppercase' }}>Run {start + i}</span>
+                <span style={{ color: 'var(--green)', fontSize: 20, letterSpacing: 3, textTransform: 'uppercase' }}>Run {nums[i]}</span>
                 {r.critical_incident && <span style={{ color: 'var(--warn)', fontSize: 14 }}>⚠ {r.critical_incident}</span>}
               </div>
               <div style={{ display: 'flex', justifyContent: 'center' }}>
@@ -125,15 +132,16 @@ export default function ExpeditionDetail({ expedition: e, onDelete, onEdit }) {
                 <div style={{ fontSize: 14, color: 'var(--dim)' }}>{teamLabel(r.team_size)}</div>
               </div>
             </div>
+            </Fragment>
           ))}
         </div>
         {runs.length === 0 && <div style={s.lockedMsg}>No runs recorded.</div>}
       </div>
 
       <div style={s.block}>
-        <div style={s.blockLabel}>Payout</div>
+        <div style={s.blockLabel}>{e.outcome === IN_PROGRESS ? 'Current Score' : 'Payout'}</div>
         <div style={{ ...s.seriesRow, borderBottom: 'none', color: outcomeColor(e.outcome) }}>
-          <span style={s.seriesKey}>{e.outcome === 'Killed' ? 'Paid out on death' : 'Cashed out'}</span>
+          <span style={s.seriesKey}>{e.outcome === IN_PROGRESS ? 'Not paid out yet' : e.outcome === 'Killed' ? 'Paid out on death' : 'Cashed out'}</span>
           <span style={{ fontSize: 24 }}>{fmtScore(e.score)}</span>
         </div>
         {e.outcome === 'Killed' && (
@@ -145,7 +153,7 @@ export default function ExpeditionDetail({ expedition: e, onDelete, onEdit }) {
         <button style={s.editBtn} onClick={() => setEditing(true)}
           onMouseEnter={ev => { ev.target.style.background = 'var(--green)'; ev.target.style.color = 'var(--bg)' }}
           onMouseLeave={ev => { ev.target.style.background = 'transparent'; ev.target.style.color = 'var(--green)' }}
-        >✎ Edit Expedition</button>
+        >{e.outcome === IN_PROGRESS ? '▶ Resume Expedition' : '✎ Edit Expedition'}</button>
       </div>
 
       <div style={s.deleteSection}>

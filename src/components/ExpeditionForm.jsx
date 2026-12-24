@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { MAPS, SHELLS, TEAM_SIZES } from '../constants'
-import { EXP_OUTCOMES, CRITICAL_INCIDENTS, runsOf, startRunOf, fmtScore, localToday } from '../expeditions'
+import { EXP_OUTCOMES, IN_PROGRESS, CRITICAL_INCIDENTS, runsOf, startRunOf, runNumbers, fmtScore, localToday } from '../expeditions'
 import useIsMobile from '../hooks/useIsMobile'
 
 const base = {
@@ -53,6 +53,7 @@ const blankRun = (prev) => ({
   shell: prev?.shell || '',
   team_size: prev?.team_size || '',
   critical_incident: '',
+  override: '',
 })
 
 // Rook can't be played in expeditions
@@ -69,14 +70,25 @@ export default function ExpeditionForm({ onSubmit, onCancel, initialValues = nul
   const [score, setScore] = useState(iv ? String(iv.score ?? '') : '')
   const [runs, setRuns] = useState(() => {
     const existing = runsOf(iv)
+    const stored = runNumbers(iv)
     return existing.length
-      ? existing.map(r => ({ map: r.map || '', shell: r.shell || '', team_size: r.team_size || '', critical_incident: r.critical_incident || '' }))
+      ? existing.map((r, i) => ({
+          map: r.map || '', shell: r.shell || '', team_size: r.team_size || '',
+          critical_incident: r.critical_incident || '',
+          // a run that doesn't follow the previous one is a jump (joined a team)
+          override: i > 0 && stored[i] !== stored[i - 1] + 1 ? String(stored[i]) : '',
+        }))
       : [blankRun(null)]
   })
   const [focused, setFocused] = useState(null)
   const [error, setError] = useState(null)
 
   const first = Math.max(parseInt(startRun) || 1, 1)
+  const nums = []
+  runs.forEach((r, i) => {
+    const o = parseInt(r.override)
+    nums.push(i === 0 ? first : o > 0 ? o : nums[i - 1] + 1)
+  })
 
   const inp = key => ({ ...base.input, borderColor: focused === key ? 'var(--green)' : 'var(--border)' })
   const sel = key => ({ ...selectStyle, borderColor: focused === key ? 'var(--green)' : 'var(--border)' })
@@ -94,12 +106,13 @@ export default function ExpeditionForm({ onSubmit, onCancel, initialValues = nul
     if (!date) return 'Pick a date.'
     if (runs.length === 0) return 'Add at least one run.'
     for (let i = 0; i < runs.length; i++) {
-      const n = first + i
+      const n = nums[i]
+      if (i > 0 && n <= nums[i - 1]) return `Run ${n}: run numbers can only go up, not back.`
       if (!runs[i].map) return `Run ${n}: select a map.`
       if (!runs[i].shell) return `Run ${n}: select a shell.`
       if (!runs[i].team_size) return `Run ${n}: select a team size.`
     }
-    if (score === '' || isNaN(parseInt(score))) return 'Enter the payout.'
+    if (outcome !== IN_PROGRESS && (score === '' || isNaN(parseInt(score)))) return 'Enter the payout.'
     return null
   }
 
@@ -111,8 +124,9 @@ export default function ExpeditionForm({ onSubmit, onCancel, initialValues = nul
       outcome,
       start_run: first,
       runs: runs.map((r, i) => ({
+        run_number: nums[i],
         map: r.map, shell: r.shell, team_size: r.team_size,
-        critical_incident: hasIncidentSlot(first + i) ? (r.critical_incident || '') : '',
+        critical_incident: hasIncidentSlot(nums[i]) ? (r.critical_incident || '') : '',
       })),
       score: parseInt(score) || 0,
     })
@@ -152,11 +166,24 @@ export default function ExpeditionForm({ onSubmit, onCancel, initialValues = nul
       {runs.map((r, i) => (
         <div key={i} style={base.runBox}>
           <div style={base.runHead}>
-            <span style={base.runNum}>Run {first + i}</span>
+            <span style={base.runNum}>Run {nums[i]}</span>
+            {i > 0 && nums[i] > nums[i - 1] + 1 && (
+              <span style={{ fontSize: 14, color: 'var(--warn)' }}>⇢ jumped from run {nums[i - 1]}</span>
+            )}
             {runs.length > 1 && (
               <button type="button" style={base.remove} onClick={() => removeRun(i)}>Remove</button>
             )}
           </div>
+          {i > 0 && (
+            <div style={{ ...base.group, marginBottom: 10, maxWidth: 260 }}>
+              <label style={base.label}>Jumped to run (optional)</label>
+              <input type="number" min="1" value={r.override}
+                placeholder={`auto: ${nums[i - 1] + 1}`}
+                onChange={e => updateRun(i, { override: e.target.value })}
+                style={inp(`jump${i}`)} onFocus={foc(`jump${i}`)} onBlur={blur} />
+              <span style={base.hint}>Joined a team further along? Enter the run you were moved to.</span>
+            </div>
+          )}
           <div style={runGrid}>
             <div style={base.group}>
               <label style={base.label}>Map</label>
@@ -199,22 +226,24 @@ export default function ExpeditionForm({ onSubmit, onCancel, initialValues = nul
       <button type="button" style={base.addBtn} onClick={addRun}
         onMouseEnter={e => { e.target.style.background = 'var(--green)'; e.target.style.color = 'var(--bg)' }}
         onMouseLeave={e => { e.target.style.background = 'transparent'; e.target.style.color = 'var(--green)' }}
-      >+ Add Run {first + runs.length}</button>
+      >+ Add Run {nums[nums.length - 1] + 1}</button>
       <div style={{ ...base.hint, marginTop: 6 }}>
-        A new run copies the previous run's shell and team size. Critical incidents (optional) appear on every 3rd run.
+        A new run copies the previous run's shell and team size. If you joined a team that was further along, set "Jumped to run" on the next run. Critical incidents (optional) appear on every 3rd run.
       </div>
 
       <div style={base.sep} />
-      <div style={base.title}>Payout</div>
+      <div style={base.title}>{outcome === IN_PROGRESS ? 'Current Score' : 'Payout'}</div>
       <div style={grid}>
         <div style={base.group}>
-          <label style={base.label}>Run Score Paid Out</label>
+          <label style={base.label}>{outcome === IN_PROGRESS ? 'Run Score So Far' : 'Run Score Paid Out'}</label>
           <input type="number" min="0" value={score} onChange={e => { setScore(e.target.value); setError(null) }}
             placeholder="e.g. 10000" style={inp('score')} onFocus={foc('score')} onBlur={blur} />
           <span style={base.hint}>
-            {outcome === 'Killed'
-              ? 'Dying still pays out the points banked up to the run you died in.'
-              : 'Final score when you cashed out.'}
+            {outcome === IN_PROGRESS
+              ? 'Optional. Not counted in payouts until you reopen this and set Cashed out or Killed.'
+              : outcome === 'Killed'
+                ? 'Dying still pays out the points banked up to the run you died in.'
+                : 'Final score when you cashed out.'}
             {score !== '' && !isNaN(parseInt(score)) ? ` Recording ${fmtScore(parseInt(score))}.` : ''}
           </span>
         </div>
@@ -227,7 +256,7 @@ export default function ExpeditionForm({ onSubmit, onCancel, initialValues = nul
           onClick={handleSubmit}
           onMouseEnter={e => { e.target.style.background = 'var(--green)'; e.target.style.color = 'var(--bg)' }}
           onMouseLeave={e => { e.target.style.background = 'transparent'; e.target.style.color = 'var(--green)' }}
-        >{isEditing ? 'Save Changes' : 'Save Expedition'}</button>
+        >{outcome === IN_PROGRESS ? 'Save Progress' : isEditing ? 'Save Changes' : 'Save Expedition'}</button>
         <button style={base.btn} onClick={onCancel}
           onMouseEnter={e => { e.target.style.borderColor = 'var(--white)'; e.target.style.color = 'var(--white)' }}
           onMouseLeave={e => { e.target.style.borderColor = 'var(--border2)'; e.target.style.color = 'var(--off)' }}
