@@ -1,5 +1,8 @@
-export const EXP_OUTCOMES = ['Cashed out', 'Killed']
-export const CRITICAL_INCIDENTS = ['Upper Complex', 'Pinwheel', 'Tick Queen']
+export const EXP_OUTCOMES = ['Cashed out', 'Killed', 'In progress']
+export const IN_PROGRESS = 'In progress'
+// In-progress expeditions have not paid out yet, so they stay out of payout totals
+export const isPaid = e => e?.outcome !== IN_PROGRESS
+export const CRITICAL_INCIDENTS = ['Upper Complex', 'Pinwheel', 'Tick Queen', 'Cryo Compiler']
 
 export const fmtScore = n => Number(n || 0).toLocaleString()
 
